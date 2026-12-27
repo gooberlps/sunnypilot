@@ -7,7 +7,12 @@ export OPENBLAS_NUM_THREADS=1
 export VECLIB_MAXIMUM_THREADS=1
 
 if [ -z "$AGNOS_VERSION" ]; then
-  export AGNOS_VERSION="20.8-sunnypilot.1"
+  # comma 3 (tici) uses the C3 AGNOS 20.8 image, whose /VERSION is "20.8"
+  if grep -qs "comma tici" /sys/firmware/devicetree/base/model; then
+    export AGNOS_VERSION="20.8"
+  else
+    export AGNOS_VERSION="20.8-sunnypilot.1"
+  fi
 fi
 
 export STAGING_ROOT="/data/safe_staging"
