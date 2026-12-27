@@ -11,9 +11,54 @@ from collections.abc import Generator
 
 import requests
 
+from openpilot.common.basedir import BASEDIR
+
 SPARSE_CHUNK_FMT = struct.Struct('H2xI4x')
 
 AGNOS_MANIFEST_FILE = "openpilot/system/hardware/comma/agnos.json"
+AGNOS_MANIFEST_FILE_TICI = "openpilot/system/hardware/tici/agnos.json"
+
+
+def get_device_type() -> str:
+  try:
+    with open("/sys/firmware/devicetree/base/model") as f:
+      return f.read().strip("\x00").split("comma ")[-1]
+  except OSError:
+    return "unknown"
+
+
+def tici_manifest_path(basedir: str = BASEDIR) -> str:
+  return os.path.join(basedir, AGNOS_MANIFEST_FILE_TICI)
+
+
+def comma_manifest_path(basedir: str = BASEDIR) -> str:
+  return os.path.join(basedir, AGNOS_MANIFEST_FILE)
+
+
+def _boot_hash(manifest_path: str) -> str:
+  with open(manifest_path) as f:
+    manifest = json.load(f)
+  return next(p["hash"] for p in manifest if p["name"] == "boot")
+
+
+def manifest_for_device(manifest_path: str, basedir: str = BASEDIR) -> str:
+  device_type = get_device_type()
+  tici_manifest = tici_manifest_path(basedir)
+  comma_manifest = comma_manifest_path(basedir)
+
+  if device_type == "tici":
+    if not os.path.isfile(tici_manifest) or os.path.islink(tici_manifest):
+      raise RuntimeError("comma three (tici) is missing a dedicated AGNOS manifest")
+    if _boot_hash(tici_manifest) == _boot_hash(comma_manifest):
+      raise RuntimeError("comma three (tici) refused a comma 3X/4 AGNOS image")
+    return tici_manifest
+
+  # comma 3X/4 must never flash the C3 kernel or rootfs
+  if os.path.isfile(tici_manifest) and not os.path.islink(tici_manifest):
+    requested = os.path.realpath(manifest_path)
+    if requested == os.path.realpath(tici_manifest):
+      raise RuntimeError("comma 3X/4 refused the comma three AGNOS manifest")
+  return manifest_path
 
 
 class StreamingDecompressor:
@@ -224,6 +269,7 @@ def swap(manifest_path: str, target_slot_number: int, cloudlog) -> None:
 
 
 def flash_agnos_update(manifest_path: str, target_slot_number: int, cloudlog, standalone=False) -> None:
+  manifest_path = manifest_for_device(manifest_path)
   update = json.load(open(manifest_path))
 
   cloudlog.info(f"Target slot {target_slot_number}")
@@ -253,6 +299,7 @@ def flash_agnos_update(manifest_path: str, target_slot_number: int, cloudlog, st
 
 
 def verify_agnos_update(manifest_path: str, target_slot_number: int) -> bool:
+  manifest_path = manifest_for_device(manifest_path)
   update = json.load(open(manifest_path))
   return all(verify_partition(target_slot_number, partition) for partition in update)
 
@@ -272,6 +319,7 @@ if __name__ == "__main__":
   logging.basicConfig(level=logging.INFO)
   logger = logging.getLogger("agnos")
 
+  args.manifest = manifest_for_device(args.manifest)
   target_slot_number = get_target_slot_number()
   if args.verify:
     if verify_agnos_update(args.manifest, target_slot_number):

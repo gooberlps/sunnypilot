@@ -28,7 +28,6 @@ CHESTNUT_BRANCHES = {
 SP_BRANCH_MIGRATIONS = {
   ("tici", "staging-c3-new"): "staging-tici",
   ("tici", "dev-c3-new"): "staging-tici",
-  ("tici", "master"): "master-tici",
   ("tici", "master-dev-c3-new"): "master-tici",
   ("tizi", "staging-c3-new"): "staging",
   ("tizi", "dev-c3-new"): "dev",

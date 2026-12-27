@@ -401,6 +401,9 @@ class HardwareComma(HardwareBase):
 
     # pandad core
     affine_irq(3, "spi_geni")         # SPI
+    if self.get_device_type() == "tici":
+      affine_irq(3, "xhci-hcd:usb3")  # aux panda USB
+      affine_irq(3, "xhci-hcd:usb1")  # internal panda USB (also modem)
     try:
       pid = subprocess.check_output(["pgrep", "-f", "spi0"], encoding='utf8').strip()
       subprocess.call(["sudo", "chrt", "-f", "-p", "1", pid])
@@ -418,7 +421,8 @@ class HardwareComma(HardwareBase):
 
     gpio_set(GPIO.STM_RST_N, True)
     gpio_set(GPIO.STM_BOOT0, False)
-    time.sleep(0.01)
+    # comma 3 dos (STM32F4) needs a longer reset pulse than comma 3X/4 H7
+    time.sleep(1.0 if self.get_device_type() == "tici" else 0.01)
     gpio_set(GPIO.STM_RST_N, False)
 
   def recover_internal_panda(self):
@@ -427,10 +431,16 @@ class HardwareComma(HardwareBase):
 
     gpio_set(GPIO.STM_RST_N, True)
     gpio_set(GPIO.STM_BOOT0, True)
-    time.sleep(0.01)
-    gpio_set(GPIO.STM_RST_N, False)
-    time.sleep(0.01)
-    gpio_set(GPIO.STM_BOOT0, False)
+    if self.get_device_type() == "tici":
+      time.sleep(0.5)
+      gpio_set(GPIO.STM_RST_N, False)
+      time.sleep(0.5)
+      gpio_set(GPIO.STM_BOOT0, False)
+    else:
+      time.sleep(0.01)
+      gpio_set(GPIO.STM_RST_N, False)
+      time.sleep(0.01)
+      gpio_set(GPIO.STM_BOOT0, False)
 
 if __name__ == "__main__":
   t = HardwareComma()

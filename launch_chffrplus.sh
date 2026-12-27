@@ -16,6 +16,10 @@ function agnos_init {
   if [ "$(< /VERSION)" != "$AGNOS_VERSION" ]; then
     AGNOS_PY="$DIR/openpilot/common/hardware/comma/agnos.py"
     MANIFEST="$DIR/openpilot/system/hardware/comma/agnos.json"
+    # comma 3 must never flash the comma 3X/4 AGNOS 20.8 image
+    if grep -qs "comma tici" /sys/firmware/devicetree/base/model; then
+      MANIFEST="$DIR/openpilot/system/hardware/tici/agnos.json"
+    fi
     if "$AGNOS_PY" --verify "$MANIFEST"; then
       sudo reboot
     fi
@@ -52,7 +56,11 @@ function launch {
           mv "${STAGING_ROOT}/finalized" "$DIR"
           cd "$DIR"
           # releases before the openpilot/ move can't swap AGNOS on newer AGNOS, use ours
-          [ ! -L system/hardware/tici/agnos.json ] && /data/safe_staging/old_openpilot/openpilot/common/hardware/comma/agnos.py --verify system/hardware/tici/agnos.json && sudo reboot
+          if grep -qs "comma tici" /sys/firmware/devicetree/base/model; then
+            /data/safe_staging/old_openpilot/openpilot/common/hardware/comma/agnos.py --verify openpilot/system/hardware/tici/agnos.json && sudo reboot
+          elif [ ! -L system/hardware/tici/agnos.json ]; then
+            /data/safe_staging/old_openpilot/openpilot/common/hardware/comma/agnos.py --verify system/hardware/tici/agnos.json && sudo reboot
+          fi
 
           echo "Restarting launch script ${LAUNCHER_LOCATION}"
           unset AGNOS_VERSION
